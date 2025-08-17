@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pomodoro • Focus Timer</title>
+  <meta name="description" content="A sleek Pomodoro timer with start/pause, auto-cycles, keyboard shortcuts, notifications, and progress ring. Built as a single-page portfolio piece."/>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --ring-size: 280; /* diameter in px */
+      --stroke: 16;     /* ring thickness */
+    }
+    html, body { height: 100%; }
+    body { font-family: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, 'Apple Color Emoji', 'Segoe UI Emoji'; }
+    /* Hide number spinners */
+    input[type=number]::-webkit-outer-spin-button,
+    input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type=number] { -moz-appearance: textfield; }
+    /* Focus ring */
+    .focus-ring { outline: none; box-shadow: 0 0 0 3px rgba(59,130,246,.35); }
+    /* Pretty toggle */
+    .switch { position: relative; width: 44px; height: 24px; background: #d1d5db; border-radius: 999px; transition: background .2s ease; }
+    .switch[data-on="true"] { background: #60a5fa; }
+    .switch-knob { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; background: white; border-radius: 50%; transition: transform .2s ease; }
+    .switch[data-on="true"] .switch-knob { transform: translateX(20px); }
+  </style>
+</head>
+<body class="bg-gradient-to-b from-slate-950 to-slate-900 text-slate-100 selection:bg-blue-500/40">
+  <main class="min-h-full flex flex-col items-center justify-between">
+    <!-- Header -->
+    <header class="w-full max-w-4xl px-6 py-6 flex items-center justify-between">
+      <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">⏳ Pomodoro Focus</h1>
+      <nav class="flex items-center gap-2 text-sm">
+      </nav>
+    </header>
+
+    <!-- Timer Card -->
+    <section class="w-full max-w-4xl px-6 grid lg:grid-cols-2 gap-8 items-center" id="app">
+      <!-- Left: Ring + Controls -->
+      <div class="bg-white/5 rounded-2xl p-6 sm:p-8 backdrop-blur shadow-xl border border-white/10">
+        <div class="flex items-center justify-between mb-6">
+          <div class="flex items-center gap-2">
+            <span class="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="modeLabel" class="uppercase tracking-widest text-xs text-slate-300">Focus</span>
+          </div>
+          <div class="text-xs text-slate-400">Cycle <span id="cycleNow">1</span>/<span id="cycleTotal">4</span></div>
+        </div>
+
+        <!-- Progress Ring -->
+        <div class="relative mx-auto" style="width:var(--ring-size)px;height:var(--ring-size)px">
+          <svg viewBox="0 0 100 100" class="block w-full h-full rotate-[-90deg]">
+            <circle cx="50" cy="50" r="45" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="16" />
+            <circle id="progressArc" cx="50" cy="50" r="45" fill="none" stroke="url(#grad)" stroke-linecap="round" stroke-width="16" stroke-dasharray="282.743" stroke-dashoffset="0" />
+            <defs>
+              <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#60a5fa"/>
+                <stop offset="100%" stop-color="#34d399"/>
+              </linearGradient>
+            </defs>
+          </svg>
+          <div class="absolute inset-0 grid place-items-center">
+            <div class="text-center">
+              <div id="time" class="text-5xl sm:text-6xl font-extrabold tabular-nums tracking-tight">25:00</div>
+              <div class="mt-2 text-xs text-slate-400">Press <kbd class="px-1.5 py-0.5 bg-white/10 rounded">Space</kbd> to Start/Pause</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Buttons -->
+        <div class="mt-6 flex items-center gap-3 justify-center">
+          <button id="startPause" class="px-5 py-2 rounded-2xl bg-blue-500 hover:bg-blue-400 font-semibold shadow">Start</button>
+          <button id="reset" class="px-5 py-2 rounded-2xl bg-white/10 hover:bg-white/20 font-semibold">Reset</button>
+          <button id="skip" class="px-5 py-2 rounded-2xl bg-white/10 hover:bg-white/20 font-semibold">Skip</button>
+        </div>
+
+        <!-- Mini legend -->
+        <p class="mt-4 text-center text-xs text-slate-400">Auto-switch between Focus → Short Break → Focus (x4) → Long Break</p>
+      </div>
+
+      <!-- Right: Settings & Stats -->
+      <div class="bg-white/5 rounded-2xl p-6 sm:p-8 backdrop-blur shadow-xl border border-white/10">
+        <h2 class="text-lg font-bold mb-4">Settings</h2>
+        <div class="grid grid-cols-2 gap-4">
+          <label class="text-sm">Focus (min)
+            <input id="focusM" type="number" min="1" value="25" class="mt-1 w-full px-3 py-2 bg-white/10 rounded-xl focus-ring"/>
+          </label>
+          <label class="text-sm">Short Break (min)
+            <input id="shortM" type="number" min="1" value="5" class="mt-1 w-full px-3 py-2 bg-white/10 rounded-xl focus-ring"/>
+          </label>
+          <label class="text-sm">Long Break (min)
+            <input id="longM" type="number" min="1" value="15" class="mt-1 w-full px-3 py-2 bg-white/10 rounded-xl focus-ring"/>
+          </label>
+          <label class="text-sm">Cycles before Long Break
+            <input id="cycles" type="number" min="1" value="4" class="mt-1 w-full px-3 py-2 bg-white/10 rounded-xl focus-ring"/>
+          </label>
+        </div>
+
+        <div class="mt-5 grid grid-cols-2 gap-4 items-center">
+          <div class="flex items-center gap-3">
+            <div id="notifToggle" class="switch cursor-pointer" role="switch" aria-checked="false" tabindex="0"><span class="switch-knob"></span></div>
+            <span class="text-sm">Desktop Notifications</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <div id="soundToggle" class="switch cursor-pointer" role="switch" aria-checked="true" data-on="true" tabindex="0"><span class="switch-knob"></span></div>
+            <span class="text-sm">Sound Alerts</span>
+          </div>
+        </div>
+
+        <div class="mt-6 border-t border-white/10 pt-6">
+          <h3 class="font-semibold mb-2">Today</h3>
+          <div class="flex items-center gap-6 text-sm text-slate-300">
+            <div>Focus Sessions: <span id="statSessions" class="font-bold">0</span></div>
+            <div>Focus Minutes: <span id="statMinutes" class="font-bold">0</span></div>
+          </div>
+        </div>
+
+        <p class="mt-6 text-xs text-slate-400">Keyboard: Space = Start/Pause, R = Reset, S = Skip</p>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="w-full max-w-4xl px-6 py-8 text-center text-sm text-slate-400">
+      Breaks fuel the brain, focus shapes success.
+    </footer>
+  </main>
+
+  <!-- Beep sound via WebAudio -->
+  <script>
+    const qs = (s, el=document) => el.querySelector(s);
+
+    // DOM refs
+    const timeEl = qs('#time');
+    const startPauseBtn = qs('#startPause');
+    const resetBtn = qs('#reset');
+    const skipBtn = qs('#skip');
+    const progressArc = qs('#progressArc');
+    const modeLabel = qs('#modeLabel');
+    const cycleNowEl = qs('#cycleNow');
+    const cycleTotalEl = qs('#cycleTotal');
+
+    const focusInput = qs('#focusM');
+    const shortInput = qs('#shortM');
+    const longInput  = qs('#longM');
+    const cyclesInput= qs('#cycles');
+
+    const notifToggle = qs('#notifToggle');
+    const soundToggle = qs('#soundToggle');
+    const statSessions = qs('#statSessions');
+    const statMinutes  = qs('#statMinutes');
+
+    // State
+    let settings = JSON.parse(localStorage.getItem('pomodoro.settings') || '{}');
+    const state = {
+      mode: 'focus', // 'focus' | 'short' | 'long'
+      running: false,
+      remaining: 0,   // ms
+      total: 0,       // ms for current segment
+      intervalId: null,
+      cycleNow: 1,    // increases after breaks
+      statSessions: 0,
+      statMinutes: 0,
+      soundOn: settings.soundOn ?? true,
+      notifOn: settings.notifOn ?? false,
+    };
+
+    // Apply saved settings
+    if (settings.focus) focusInput.value = settings.focus;
+    if (settings.short) shortInput.value = settings.short;
+    if (settings.long)  longInput.value  = settings.long;
+    if (settings.cycles) cyclesInput.value = settings.cycles;
+    if (settings.statSessions) state.statSessions = settings.statSessions;
+    if (settings.statMinutes)  state.statMinutes  = settings.statMinutes;
+    if (settings.cycleNow) state.cycleNow = settings.cycleNow;
+
+    // UI init from saved toggles
+    soundToggle.dataset.on = String(state.soundOn);
+    soundToggle.setAttribute('aria-checked', state.soundOn);
+    notifToggle.dataset.on = String(state.notifOn);
+    notifToggle.setAttribute('aria-checked', state.notifOn);
+
+    // Stats init
+    statSessions.textContent = state.statSessions;
+    statMinutes.textContent = state.statMinutes;
+    cycleNowEl.textContent = state.cycleNow;
+
+    // Helpers
+    const secToMMSS = s => {
+      const m = Math.floor(s/60).toString().padStart(2,'0');
+      const ss = Math.floor(s%60).toString().padStart(2,'0');
+      return `${m}:${ss}`;
+    };
+
+    const setTitle = () => {
+      const prefix = state.running ? '▶' : '⏸';
+      document.title = `${prefix} ${timeEl.textContent} • Pomodoro`;
+    };
+
+    const save = () => {
+      settings = {
+        focus: +focusInput.value,
+        short: +shortInput.value,
+        long:  +longInput.value,
+        cycles:+cyclesInput.value,
+        notifOn: state.notifOn,
+        soundOn: state.soundOn,
+        statSessions: state.statSessions,
+        statMinutes: state.statMinutes,
+        cycleNow: state.cycleNow,
+      };
+      localStorage.setItem('pomodoro.settings', JSON.stringify(settings));
+    };
+
+    // Init a segment
+    function initSegment(mode){
+      state.mode = mode;
+      const minutes = (mode==='focus')? +focusInput.value : (mode==='short'? +shortInput.value : +longInput.value);
+      state.total = minutes * 60 * 1000;
+      state.remaining = state.total;
+      updateClock();
+      updateRing(1);
+      modeLabel.textContent = mode==='focus' ? 'Focus' : (mode==='short' ? 'Short Break' : 'Long Break');
+      if(!state.running) startPauseBtn.textContent = 'Start';
+      save();
+    }
+
+    // Progress ring: dashoffset by fraction
+    const R = 45, C = 2*Math.PI*R; // ~282.743
+    progressArc.setAttribute('stroke-dasharray', C.toFixed(3));
+    function updateRing(frac){
+      const off = C * (1-frac);
+      progressArc.setAttribute('stroke-dashoffset', off.toFixed(3));
+    }
+
+    function updateClock(){
+      const secs = Math.max(0, Math.round(state.remaining/1000));
+      timeEl.textContent = secToMMSS(secs);
+      setTitle();
+      const frac = 1 - (state.remaining / state.total);
+      updateRing(Math.max(0, 1 - (state.remaining/state.total)));
+    }
+
+    // WebAudio beep
+    function beep(){
+      if(!state.soundOn) return;
+      try{
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.value = 880;
+        o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(0.001, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+        o.start();
+        o.stop(ctx.currentTime + 0.32);
+      }catch(e){/* noop */}
+    }
+
+    // Notifications
+    async function notify(title, body){
+      if(!state.notifOn) return;
+      if(Notification.permission === 'default'){
+        await Notification.requestPermission();
+      }
+      if(Notification.permission === 'granted'){
+        new Notification(title, { body });
+      }
+    }
+
+    // Timer loop
+    function tick(){
+      const step = 1000; // 1s
+      const now = Date.now();
+      let next = now + step;
+      state.intervalId = setInterval(()=>{
+        const t = Date.now();
+        state.remaining -= step;
+        if(state.remaining <= 0){
+          clearInterval(state.intervalId);
+          state.running = false;
+          updateClock();
+          // Stats update if focus completed
+          if(state.mode==='focus'){
+            state.statSessions += 1;
+            state.statMinutes  += Math.round(state.total/60000);
+            statSessions.textContent = state.statSessions;
+            statMinutes.textContent  = state.statMinutes;
+          }
+          transition();
+          save();
+          return;
+        }
+        updateClock();
+        next += step;
+      }, step);
+    }
+
+    function start(){
+      if(state.running) return;
+      state.running = true;
+      startPauseBtn.textContent = 'Pause';
+      tick();
+    }
+    function pause(){
+      if(!state.running) return;
+      state.running = false;
+      clearInterval(state.intervalId);
+      startPauseBtn.textContent = 'Start';
+    }
+
+    function transition(){
+      beep();
+      if(state.mode==='focus'){
+        // decide short or long
+        if(state.cycleNow >= +cyclesInput.value){
+          initSegment('long');
+          notify('Break time ✨', 'Enjoy your long break!');
+          state.cycleNow = 1; // reset
+        } else {
+          initSegment('short');
+          notify('Short break ☕', 'Stretch and hydrate.');
+          state.cycleNow += 1; // increment cycle
+        }
+        cycleNowEl.textContent = state.cycleNow;
+      } else {
+        initSegment('focus');
+        notify('Focus time 🔥', 'Let\'s get back to it!');
+      }
+      save();
+    }
+
+    // Event bindings
+    startPauseBtn.addEventListener('click', ()=> state.running ? pause() : start());
+    resetBtn.addEventListener('click', ()=>{ pause(); initSegment(state.mode); });
+    skipBtn.addEventListener('click', ()=>{ pause(); transition(); });
+
+    ;[focusInput,shortInput,longInput,cyclesInput].forEach(inp=>{
+      inp.addEventListener('change', ()=>{
+        const v = Math.max(1, Math.floor(+inp.value||1));
+        inp.value = v;
+        cycleTotalEl.textContent = cyclesInput.value;
+        if(state.mode==='focus' && inp===focusInput){ initSegment('focus'); }
+        if(state.mode==='short' && inp===shortInput){ initSegment('short'); }
+        if(state.mode==='long'  && inp===longInput ){ initSegment('long'); }
+        save();
+      });
+    });
+
+    // Toggles
+    function toggle(el){ el.dataset.on = el.dataset.on === 'true' ? 'false' : 'true'; el.setAttribute('aria-checked', el.dataset.on); }
+    notifToggle.addEventListener('click', async()=>{ toggle(notifToggle); state.notifOn = notifToggle.dataset.on==='true'; if(state.notifOn) await Notification.requestPermission(); save(); });
+    soundToggle.addEventListener('click', ()=>{ toggle(soundToggle); state.soundOn = soundToggle.dataset.on==='true'; save(); });
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e)=>{
+      if(e.code==='Space'){ e.preventDefault(); state.running ? pause() : start(); }
+      if(e.key.toLowerCase()==='r'){ e.preventDefault(); pause(); initSegment(state.mode); }
+      if(e.key.toLowerCase()==='s'){ e.preventDefault(); pause(); transition(); }
+    });
+
+    // First load
+    initSegment('focus');
+    cycleTotalEl.textContent = cyclesInput.value;
+
+    // Optional: iOS wake lock-ish (keeps screen awake during run via small noop)
+    let wakeLock; if('wakeLock' in navigator){
+      const requestLock = async()=>{ try{ wakeLock = await navigator.wakeLock.request('screen'); }catch{} };
+      document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible' && state.running) requestLock(); });
+    }
+  </script>
+</body>
+</html>
